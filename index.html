@@ -147,7 +147,151 @@ dialog:has(.logview)>.line{position:sticky;top:-22px;background:white;padding:14
 <article id="screen"></article>
 </main>
 <dialog aria-labelledby="title"><div class="line"><h2 id="title"></h2><button class="close" aria-label="返回成长报告" data-action="close">‹</button></div><div id="content"></div></dialog>
-<script src="gsap.min.js"></script><script src="shelf.js"></script><script src="reveal.js"></script><script src="ink-digits.js"></script><script src="radar.js"></script><script src="wheel.js"></script><script src="album-intro.js"></script><script>
+<script src="gsap.min.js"></script><script>
+function fanMarkup(){
+ const entries=books().slice(0,5)
+ const order=[[],[0],[0,1],[1,0,2],[3,0,1,2],[3,1,0,2,4]][entries.length]
+ return '<div class="shelf">'+order.map((index,j)=>{
+  const [id,,status]=entries[index],offset=j-(entries.length-1)/2
+  const rank=index<3?index+1:0
+  const badge=rank?topAlbumBadge(rank):''
+  const placement=offset>0?' book-rank-right':''
+  const art=id===9
+   ? '<img class="cover album-cover" src="xiaobao-github-flat-patch/album-cover-paw-patrol.webp" alt="" draggable="false" decoding="async">'
+   : bookArt(id)
+  return '<button class="book'+placement+'" data-action="album'+id+'" data-status="'+status+'" data-name="'+albums[id]+'" aria-label="'+albums[id]+topAlbumLabel(rank)+'，'+status+'" style="left:'+(50+offset*16.8)+'%;--angle:'+offset*9+'deg;--drop:'+offset**2*5+'%;z-index:'+(6-Math.ceil(Math.abs(offset)))+'"><span class="surface">'+art+'<span class="glint"></span>'+badge+'</span></button>'
+ }).join('')+'</div><div class="fan-caption"><b></b><span></span></div>'
+}
+function mountFan(){
+ const fan=$('.shelf')
+ if(!fan)return
+ const cards=[...fan.children],mid=(cards.length-1)/2,caption=fan.nextElementSibling
+ function label(card){
+  caption.firstChild.textContent=card.dataset.name
+  caption.lastChild.textContent=card.dataset.status
+ }
+ label(cards[Math.floor(mid)])
+ if(!window.gsap)return
+ const calm=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const faces=cards.map(c=>c.firstChild),lights=cards.map(c=>c.querySelector('.glint'))
+ let active=-1,touch=null,drag=false
+ const clamp=gsap.utils.clamp
+ function pose(i,selected){
+  const o=i-mid,focus=i===selected,gap=i-selected
+  const shift=selected<0?0:focus?-o*1.6:Math.sign(gap)*(Math.abs(gap)===1?21:6)
+  return {xPercent:shift,yPercent:focus?-19:o*o*5,rotation:focus?0:o*9+(selected<0?0:Math.sign(gap)*3),scale:focus?1.12:1}
+ }
+ cards.forEach((card,i)=>{card.style.transform='none';gsap.set(card,pose(i,-1))})
+ function select(i){
+  if(active===i)return
+  active=i
+  label(cards[i]||cards[Math.floor(mid)])
+  cards.forEach((card,j)=>{
+   card.style.zIndex=j===i?10:6-Math.ceil(Math.abs(j-mid))
+   card.classList.toggle('lift',i===j)
+   gsap.to(card,{...pose(j,i),duration:calm?0:.38,ease:'power3.out',overwrite:true})
+   if(j!==i)gsap.to(faces[j],{rotationX:0,rotationY:0,duration:calm?0:.28,overwrite:true})
+   gsap.to(lights[j],{opacity:i===j&&!calm?1:0,duration:.18,overwrite:'auto'})
+  })
+ }
+ function track(e){
+  const rect=fan.getBoundingClientRect()
+  const hit=document.elementFromPoint(e.clientX,e.clientY)?.closest('.book')
+  let i=cards.indexOf(hit)
+  if(touch||i>=0)i=clamp(0,cards.length-1,Math.round(((e.clientX-rect.left)/rect.width-.5)/.168+mid))
+  if(i<0)return
+  select(i)
+  if(calm)return
+  const b=cards[i].getBoundingClientRect()
+  const x=clamp(-1,1,2*(e.clientX-b.left)/b.width-1),y=clamp(-1,1,2*(e.clientY-b.top)/b.height-1)
+  gsap.to(faces[i],{rotationX:-y*11,rotationY:x*13,transformPerspective:520,duration:.19,ease:'power2.out',overwrite:'auto'})
+  gsap.to(lights[i],{xPercent:x*28,yPercent:y*22,duration:.23,overwrite:'auto'})
+ }
+ fan.onpointerdown=e=>{
+  drag=false
+  if(e.pointerType==='touch')touch={x:e.clientX,y:e.clientY}
+  track(e)
+ }
+ fan.onpointermove=e=>{
+  if(touch){
+   const dx=Math.abs(e.clientX-touch.x),dy=Math.abs(e.clientY-touch.y)
+   if(!drag&&dy>dx)return
+   if(dx>7)drag=true
+  }
+  track(e)
+ }
+ fan.onpointerup=()=>{if(touch){touch=null;if(!drag)select(-1)}}
+ fan.onpointerleave=()=>{if(!touch)select(-1)}
+ fan.onpointercancel=()=>{touch=null;select(-1)}
+ fan.addEventListener('click',e=>{
+  if(drag&&e.detail){e.preventDefault();e.stopPropagation();drag=false}
+  else if(e.detail&&active>=0&&cards[active]!==e.target.closest('.book')){const chosen=cards[active];e.stopPropagation();select(-1);chosen.click();return}
+  select(-1)
+ },true)
+ fan.onfocusin=e=>{if(e.target.matches(':focus-visible'))select(cards.indexOf(e.target))}
+ fan.onfocusout=()=>select(-1)
+}
+
+</script><script src="reveal.js"></script><script src="ink-digits.js"></script><script src="radar.js"></script><script src="wheel.js"></script><script>
+// Nature photographs from images.unsplash.com/photo-{id}
+const naturePhotos=['1441974231531-c6227db76b6e','1522030299830-16b8d3d049fe','1464822759023-fed622ff2c3b','1500375592092-40eb2168fd21','1568430462989-44163eb1752f']
+const introKey='xiaobao.curiosity.opened.v1'
+let hasOpened=false
+try{hasOpened=localStorage.getItem(introKey)==='1'}catch{}
+function natureFan(){
+ return '<div class="nature-fan" aria-hidden="true">'+naturePhotos.map((id,i)=>
+  '<div class="print-card" style="--spread:'+[-40,40,-20,20,0][i]+'deg"><img draggable="false" src="xiaobao-github-flat-patch/nature-photo-'+id+'.jpg" alt=""></div>'
+ ).join('')+'</div>'
+}
+function playNatureIntro(){
+ const fan=modal.querySelector('.nature-fan')
+ if(!fan||hasOpened||!window.gsap)return
+ hasOpened=true
+ try{localStorage.setItem(introKey,'1')}catch{}
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
+ const cards=[...fan.children],title=modal.querySelector('#title')
+ const content=Array.from(fan.parentElement.children).filter(el=>el!==fan)
+ const tilt=[-25,22,-14,25,-9],spread=[-40,40,-20,20,0]
+ const landing=[-12,9,6,-8,0],fall=.42,gap=.07
+ const gather=fall+gap*(cards.length-1)+.12
+ let cancelled=false,timeline
+ function release(){
+  title.style.removeProperty('opacity')
+  title.style.removeProperty('transform')
+  for(const el of content){
+   el.style.removeProperty('opacity')
+   el.style.removeProperty('transform')
+   el.inert=false
+  }
+  modal.classList.remove('opening')
+  modal.removeEventListener('close',abort)
+ }
+ function abort(){
+  cancelled=true
+  timeline?.kill()
+  release()
+ }
+ modal.addEventListener('close',abort,{once:true})
+ modal.classList.add('opening')
+ content.forEach(el=>el.inert=true)
+ gsap.set([title,...content],{opacity:0,y:15})
+ gsap.set(cards,{visibility:'hidden'})
+ const decoded=Promise.allSettled(cards.map(el=>el.firstChild.decode()))
+ Promise.race([decoded,new Promise(resolve=>setTimeout(resolve,450))]).then(()=>{
+  if(cancelled||!modal.open||!fan.isConnected)return abort()
+  const height=fan.getBoundingClientRect().bottom+cards[0].offsetHeight
+  timeline=gsap.timeline({onComplete:release})
+  cards.forEach((card,i)=>{
+   gsap.set(card,{visibility:'visible',y:-height,x:landing[i]*3,rotation:tilt[i]})
+   timeline.to(card,{x:landing[i],y:[4,-3,2,5,0][i],rotation:tilt[i]*.55,duration:fall,ease:'power2.in'},i*gap)
+  })
+  timeline.to(cards,{x:0,y:0,rotation:i=>spread[i],duration:.48,ease:'back.out(1.45)'},gather)
+   .to(title,{opacity:1,y:0,duration:.26,ease:'power2.out'},gather+.48)
+   .to(content,{opacity:1,y:0,duration:.28,stagger:.045,ease:'power2.out'},gather+.64)
+ })
+}
+
+</script><script>
 const $=s=>document.querySelector(s), page=$('#screen'), modal=$('dialog')
 const albums=['奶龙揭秘大百科','布鲁伊 第1-3季','波西和皮普','奶龙好奇心小百科','奶龙诗词大冒险','小鸡敦敦名著故事','怀沙说三国演义 1','汪诘十万好奇博物馆','博物启蒙课','小熊栗栗的森林邮局','狐狸阿橘探案记','熊猫团团游中国','小猫米粒的睡前故事','兔子棉棉学英语','考拉朵朵的旅行日记']
 const albumCoverFiles=[
@@ -165,7 +309,7 @@ const button=(key,body,cls='')=>'<button class="'+cls+'" data-action="'+key+'">'
 const section=(title,body,side='')=>'<section><div class="line"><h2>'+title+'</h2>'+side+'</div>'+body+'</section>'
 function bookArt(i){
  const file=albumCoverFiles[i]
- if(file)return '<img class="cover album-cover" src="album-covers/'+file+'.webp" alt="" draggable="false" decoding="async">'
+ if(file)return '<img class="cover album-cover" src="xiaobao-github-flat-patch/album-cover-'+file+'.webp" alt="" draggable="false" decoding="async">'
  return '<span class="cover animal">'+animal(i)+'</span>'
 }
 let playingAlbum=null
